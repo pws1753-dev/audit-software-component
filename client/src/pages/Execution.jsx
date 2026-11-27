@@ -236,6 +236,7 @@ export default function Execution() {
       newFindings.push({
         id: 'f_' + Date.now() + '_' + qId.slice(-6), ref, dept: audit.dept, deptName: audit.deptName,
         desc: f.desc || '', sev: f.severity || 'major', rc: f.rc || '', clause: String(cp?.clause || '—'),
+        questionId: qId, auditQuestion: String(cp?.text || ''),
         evidenceFiles: f.evidenceFiles || [],
         createdAt: submittedAt, submittedAt, auditSubmittedAt: submittedAt,
         due: new Date(Date.now() + (capaDue[f.severity] || 30) * 86400000).toISOString().split('T')[0],

@@ -4,7 +4,7 @@ import FindingTextarea from '../components/FindingTextarea';
 import { Card, Badge, Icon, EvidenceUploader } from '../components/UI';
 import { apiFetch } from '../utils/api';
 import { SEV_BADGE, SEV_LABEL, STAT_BADGE, STAT_LABEL, showToast, today, sanitize, findingWorkflowStatus, mediaUrl, isImageMedia, uniqueFindingsByRef } from '../utils/helpers';
-import { managerDeptCodes, filterFindingsByDateRange, findingMatchesDeptCode, deptCodeInList, deptValuesMatch } from '../utils/dashboardHelpers';
+import { auditQuestionForFinding, managerDeptCodes, filterFindingsByDateRange, findingMatchesDeptCode, deptCodeInList, deptValuesMatch } from '../utils/dashboardHelpers';
 
 const STEPS = ['Logged', 'In Progress', 'Submit For Review', 'Closed'];
 const STEP_INDEX = { open: 0, 'in-progress': 1, delayed: 1, 'pending-closure': 2, submitted: 2, closed: 3 };
@@ -22,8 +22,9 @@ function capaSortRank(f) {
 }
 
 export default function CAPA({ dateFrom, dateTo }) {
-  const { getFindings, getDepts, getDeptOptions, getEmailMaster, getSystemSettings, writeSyncKey, writeSyncKeyNow, currentUser, capaSelectedId, setCapaSelectedId, setPageAction } = useApp();
+  const { getFindings, getCompletedAudits, getDepts, getDeptOptions, getEmailMaster, getSystemSettings, writeSyncKey, writeSyncKeyNow, currentUser, capaSelectedId, setCapaSelectedId, setPageAction } = useApp();
   const findings = getFindings();
+  const completedAudits = getCompletedAudits();
   const depts = getDepts();
   const role = currentUser?.role;
   const settings = getSystemSettings();
@@ -76,10 +77,10 @@ export default function CAPA({ dateFrom, dateTo }) {
       const ws = findingWorkflowStatus(f);
       if (statusF && ws !== statusF) return false;
       if (deptF && !findingMatchesDeptCode(depts, f, deptF)) return false;
-      if (q && ![f.ref, f.deptName, f.desc, f.clause].join(' ').toLowerCase().includes(q)) return false;
+      if (q && ![f.ref, f.deptName, auditQuestionForFinding(f, completedAudits), f.desc, f.clause].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [scoped, depts, search, statusF, deptF]);
+  }, [scoped, completedAudits, depts, search, statusF, deptF]);
 
   const commit = (updater, msg) => {
     const updated = findings.map(x => (x.id === active.id ? updater(x) : x));
@@ -167,7 +168,7 @@ export default function CAPA({ dateFrom, dateTo }) {
     if (!window.XLSX) { showToast('Excel loading...'); return; }
     const XLSX = window.XLSX;
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(uniqueFindingsByRef(open).map(f => ({ Ref: f.ref, Dept: f.deptName, Issue: f.desc, Severity: SEV_LABEL[f.sev], Due: f.due, Status: STAT_LABEL[f.status], ClosureEvidence: f.closureEvidence || '' }))), 'CAPA');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(uniqueFindingsByRef(open).map(f => ({ Ref: f.ref, Dept: f.deptName, Question: auditQuestionForFinding(f, completedAudits), Issue: f.desc, Severity: SEV_LABEL[f.sev], Due: f.due, Status: STAT_LABEL[f.status], ClosureEvidence: f.closureEvidence || '' }))), 'CAPA');
     XLSX.writeFile(wb, 'OnePWS_CAPA_' + Date.now() + '.xlsx');
     showToast('CAPA exported');
   };
@@ -188,6 +189,7 @@ export default function CAPA({ dateFrom, dateTo }) {
   const renderDetail = (f) => {
     const ws = findingWorkflowStatus(f);
     const si = STEP_INDEX[ws] ?? 0;
+    const auditQuestion = auditQuestionForFinding(f, completedAudits);
     return (
       <>
         <div className="stepper">
@@ -202,7 +204,14 @@ export default function CAPA({ dateFrom, dateTo }) {
           ))}
         </div>
         <div style={{ background: 'var(--red-bg)', borderRadius: 8, padding: 10, marginBottom: 12, borderLeft: '3px solid var(--red)' }}>
-          <div className="text-xs font-bold">{f.desc}</div>
+          {auditQuestion && (
+            <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: '1px solid var(--border)' }}>
+              <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Audit Question</div>
+              <div className="text-xs font-bold mt-1" style={{ lineHeight: 1.5 }}>{auditQuestion}</div>
+            </div>
+          )}
+          <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Finding Description</div>
+          <div className="text-xs font-bold mt-1" style={{ lineHeight: 1.5 }}>{f.desc}</div>
           <div className="text-[10px] mt-1" style={{ color: 'var(--text3)' }}>{f.deptName} · {f.clause}</div>
         </div>
         <div className="grid grid-cols-2 gap-2 mb-2">

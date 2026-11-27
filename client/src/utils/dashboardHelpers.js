@@ -79,6 +79,41 @@ export function sessionAuditFindingRows(session, audit) {
   return sessionAuditFindingEntries(session, audit).map(([, finding]) => finding);
 }
 
+export function auditQuestionForFinding(finding, completedAudits) {
+  if (!finding) return '';
+  const savedQuestion = finding.auditQuestion || finding.questionText || finding.checkpointQuestion || finding.question;
+  if (String(savedQuestion || '').trim()) return String(savedQuestion).trim();
+
+  const auditId = String(finding.auditId || '').trim();
+  const auditRef = String(finding.auditRef || '').trim();
+  const audit = (completedAudits || []).find(item =>
+    (auditId && String(item?.id || '') === auditId) ||
+    (auditRef && [item?.ref, item?.auditRef].some(ref => String(ref || '') === auditRef))
+  );
+  if (audit) {
+    const entries = sessionAuditFindingEntries(audit.session, audit);
+    let questionId = String(finding.questionId || finding.checkpointId || '').trim();
+    if (!questionId && finding.ref && Array.isArray(audit.findingRefs)) {
+      const findingIndex = audit.findingRefs.findIndex(ref => String(ref || '') === String(finding.ref));
+      if (findingIndex >= 0) questionId = String(entries[findingIndex]?.[0] || '');
+    }
+    if (!questionId && finding.desc) {
+      const matchingEntries = entries.filter(([, savedFinding]) =>
+        String(savedFinding?.desc || '').trim() === String(finding.desc).trim()
+      );
+      if (matchingEntries.length === 1) questionId = String(matchingEntries[0][0]);
+    }
+    if (questionId) {
+      const checkpoint = (audit.sections || [])
+        .flatMap(section => section?._checkpoints || [])
+        .find(item => String(item?.id || '') === questionId);
+      if (String(checkpoint?.text || '').trim()) return String(checkpoint.text).trim();
+    }
+  }
+
+  return String(finding.topic || '').trim();
+}
+
 export function auditScore(findings) {
   return scoreFromFindingCounts(auditFindingCounts(findings));
 }
