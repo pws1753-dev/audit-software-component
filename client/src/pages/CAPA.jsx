@@ -190,6 +190,8 @@ export default function CAPA({ dateFrom, dateTo }) {
     const ws = findingWorkflowStatus(f);
     const si = STEP_INDEX[ws] ?? 0;
     const auditQuestion = auditQuestionForFinding(f, completedAudits);
+    const normalizeDetailText = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+    const hasDistinctFindingDescription = normalizeDetailText(f.desc) !== normalizeDetailText(auditQuestion);
     return (
       <>
         <div className="stepper">
@@ -206,12 +208,16 @@ export default function CAPA({ dateFrom, dateTo }) {
         <div style={{ background: 'var(--red-bg)', borderRadius: 8, padding: 10, marginBottom: 12, borderLeft: '3px solid var(--red)' }}>
           {auditQuestion && (
             <div style={{ paddingBottom: 8, marginBottom: 8, borderBottom: '1px solid var(--border)' }}>
-              <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Audit Question</div>
+              <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Audit Question / Checkpoint</div>
               <div className="text-xs font-bold mt-1" style={{ lineHeight: 1.5 }}>{auditQuestion}</div>
             </div>
           )}
-          <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Finding Description</div>
-          <div className="text-xs font-bold mt-1" style={{ lineHeight: 1.5 }}>{f.desc}</div>
+          {(!auditQuestion || hasDistinctFindingDescription) && (
+            <>
+              <div className="text-[9px] font-bold uppercase" style={{ color: 'var(--text3)', letterSpacing: '0.05em' }}>Finding Description</div>
+              <div className="text-xs font-bold mt-1" style={{ lineHeight: 1.5 }}>{f.desc}</div>
+            </>
+          )}
           <div className="text-[10px] mt-1" style={{ color: 'var(--text3)' }}>{f.deptName} · {f.clause}</div>
         </div>
         <div className="grid grid-cols-2 gap-2 mb-2">

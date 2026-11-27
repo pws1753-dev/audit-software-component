@@ -86,22 +86,24 @@ export function auditQuestionForFinding(finding, completedAudits) {
 
   const auditId = String(finding.auditId || '').trim();
   const auditRef = String(finding.auditRef || '').trim();
+  const findingRef = String(finding.ref || '').trim();
   const audit = (completedAudits || []).find(item =>
     (auditId && String(item?.id || '') === auditId) ||
-    (auditRef && [item?.ref, item?.auditRef].some(ref => String(ref || '') === auditRef))
+    (auditRef && [item?.ref, item?.auditRef].some(ref => String(ref || '') === auditRef)) ||
+    (findingRef && (item?.findingRefs || []).some(ref => String(ref || '') === findingRef))
   );
   if (audit) {
     const entries = sessionAuditFindingEntries(audit.session, audit);
     let questionId = String(finding.questionId || finding.checkpointId || '').trim();
-    if (!questionId && finding.ref && Array.isArray(audit.findingRefs)) {
-      const findingIndex = audit.findingRefs.findIndex(ref => String(ref || '') === String(finding.ref));
-      if (findingIndex >= 0) questionId = String(entries[findingIndex]?.[0] || '');
-    }
     if (!questionId && finding.desc) {
       const matchingEntries = entries.filter(([, savedFinding]) =>
         String(savedFinding?.desc || '').trim() === String(finding.desc).trim()
       );
       if (matchingEntries.length === 1) questionId = String(matchingEntries[0][0]);
+    }
+    if (!questionId && findingRef && Array.isArray(audit.findingRefs)) {
+      const findingIndex = audit.findingRefs.findIndex(ref => String(ref || '') === findingRef);
+      if (findingIndex >= 0) questionId = String(entries[findingIndex]?.[0] || '');
     }
     if (questionId) {
       const checkpoint = (audit.sections || [])
@@ -109,6 +111,12 @@ export function auditQuestionForFinding(finding, completedAudits) {
         .find(item => String(item?.id || '') === questionId);
       if (String(checkpoint?.text || '').trim()) return String(checkpoint.text).trim();
     }
+  }
+
+  // Older adhoc findings stored the imported checkpoint only in `desc` and the
+  // category/clause in `topic`. Keep those records useful without a migration.
+  if (finding.adhocAudit || finding.auditType === 'adhoc' || finding.type === 'adhoc' || finding.source === 'adhoc-audit') {
+    return String(finding.desc || finding.description || finding.topic || '').trim();
   }
 
   return String(finding.topic || '').trim();
