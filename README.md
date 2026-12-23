@@ -2,6 +2,14 @@
 
 Finding descriptions grow while typing and can be resized vertically by dragging the bottom-right corner. This applies to Audit Execution, the Findings Register and the CAPA finding editor.
 
+## Audit dates and repeat NCs
+
+The Findings Register and its Excel export show **Audit Date** first. Standard findings use the audit date and ad hoc findings use the start date. Older records use the linked audit or submission date when available. Unknown dates appear as a dash in the register and a blank in Excel. The register date range still filters by due date. Search by audit date (YYYY-MM-DD) or “repeat NC” to narrow the export.
+
+- In **Execution**, mark **Repeat NC** in the finding dialog or beside a logged non-compliant answer.
+- In **Adhoc Audit**, tick the box for a **Not Adequate** row in Assessment Preview. The optional **Repeat NC** spreadsheet column accepts Yes or No. A blank or missing column defaults to No.
+- Use **Edit Finding** to correct the flag after submission. The dashboard counts each repeat once by department and audit month, including closed findings. Undated repeats appear only when no date range is applied.
+
 ## Audit questions
 
 In Audit Execution, questions added to an **Internal Checkpoints** section are automatically saved to **Master Library > Internal Checkpoints** for the audit's department. Admins and auditors can use this feature. The library save is confirmed before the question is added to the active audit; if it fails, the form stays open for retry. Matching questions are reused, and concurrent additions append without replacing the library. Future audits include the saved question. Existing planned/completed audits keep their question snapshots. Questions added to other standard sections remain specific to that audit.
@@ -24,6 +32,7 @@ Deploy the client and server together before configuring users. These source cha
 
 ## Validation
 
+- `node --test client/src/utils/*.test.js`
 - `npm run build:client`
 - `npm run lint --prefix client`
 - `npm test --prefix server`

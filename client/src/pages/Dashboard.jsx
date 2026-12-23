@@ -1,3 +1,4 @@
+import { repeatTrend } from '../utils/findingInsights';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { Badge, Card, Icon } from '../components/UI';
@@ -71,6 +72,9 @@ export default function Dashboard({ dateFrom, dateTo }) {
   const scopedCompleted = useMemo(() => businessUnit ? completed.filter(record => recordMatchesDepartments(depts, record, scopedDepts)) : completed.filter(a =>
     (currentUser?.role || 'viewer') !== 'spoc' || deptValuesMatch(depts, a?.dept || a?.deptName, currentUser?.dept || '')),
   [completed, businessUnit, scopedDepts, depts, currentUser]);
+
+  const trend = useMemo(() => repeatTrend(scopedFindings, scopedCompleted, depts, dateFrom, dateTo),
+    [scopedFindings, scopedCompleted, depts, dateFrom, dateTo]);
 
   // Filter findings based on date range and currentUser department restriction (for SPOC role)
   const F = useMemo(() => {
@@ -487,6 +491,44 @@ export default function Dashboard({ dateFrom, dateTo }) {
           </Card>
         </div>
       </div>
+
+      <Card title="Repeat NC Trend by Department">
+        <p className="text-xs mb-2 text-[var(--text3)]">
+          Monthly counts by audit date, including closed findings. Only months with findings are shown.
+        </p>
+        {trend.rows.length === 0 ? (
+          <div className="text-xs py-3 text-[var(--text3)]">No findings for this selection.</div>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Department</th>
+                  <th className="text-center">Total repeats</th>
+                  {trend.months.map(month => (
+                    <th className="text-center" key={month}>{month
+                      ? new Date(month + '-01T00:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })
+                      : 'Undated'}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {trend.rows.map(row => (
+                  <tr key={row.code}>
+                    <td className="font-bold whitespace-nowrap">{row.name}</td>
+                    <td className="font-extrabold text-center">{row.total}</td>
+                    {trend.months.map(month => (
+                      <td key={month} className="text-center">
+                        {row.counts[month] ? <Badge type="b-purple">{row.counts[month]}</Badge> : '0'}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
 
       {/* Root Cause Analysis Matrix */}
       <Card title="Department-wise Root Cause Analysis">

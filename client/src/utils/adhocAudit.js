@@ -1,5 +1,5 @@
-import { deptRecordForValue } from './dashboardHelpers';
-import { externalAuditDate } from './externalAudit';
+import { deptRecordForValue } from './dashboardHelpers.js';
+import { externalAuditDate } from './externalAudit.js';
 
 export const ADHOC_TEMPLATE_COLUMNS = [
   'Sr. No.',
@@ -11,6 +11,7 @@ export const ADHOC_TEMPLATE_COLUMNS = [
   'Severity',
   'Target Date',
   'Remarks',
+  'Repeat NC',
 ];
 
 export const ASSESSMENTS = ['Adequate', 'Not Adequate', 'N/A'];
@@ -25,6 +26,7 @@ const HEADER_ALIASES = {
   owner: ['Responsible Person', 'Responsible Owner', 'Owner', 'Person'],
   severity: ['Severity', 'NC Type', 'Type of NC', 'Severity Level'],
   targetDate: ['Target Date', 'Target Closure Date', 'Due Date', 'Due'],
+  repeatNC: ['Repeat NC', 'Repeat NC (Yes/No)'],
   remarks: ['Remarks', 'Comments', 'Note', 'Notes'],
 };
 
@@ -64,7 +66,7 @@ export function downloadAdhocTemplate(depts = []) {
   if (!window.XLSX) return;
   const sampleRows = [
     [1, 'ISO 9001 §7.5', 'Controlled copies of work instructions available at the workstation.', 'Adequate', depts[0]?.name || 'Production', 'Production SPOC', '', '', 'Verified current revision'],
-    [2, 'AS9100D §8.7', 'Obsolete material found unsegregated in bin B-4.', 'Not Adequate', depts[0]?.name || 'Stores', 'Stores SPOC', 'Major', '30/10/2026', 'Immediate quarantine and NC tag required'],
+    [2, 'AS9100D §8.7', 'Obsolete material found unsegregated in bin B-4.', 'Not Adequate', depts[0]?.name || 'Stores', 'Stores SPOC', 'Major', '30/10/2026', 'Immediate quarantine and NC tag required', 'No'],
     [3, 'ISO 14001 §8.1', 'Spill kit inspected and fully stocked.', 'Adequate', depts[1]?.name || 'HSE', 'HSE SPOC', '', '', 'Monthly log signed'],
     [4, 'ISO 45001 §8.1', 'Machine M-02 was undergoing scheduled overhaul during audit.', 'N/A', depts[0]?.name || 'Maintenance', '', '', '', 'Not assessed due to maintenance'],
   ];
@@ -72,7 +74,7 @@ export function downloadAdhocTemplate(depts = []) {
   const ws = window.XLSX.utils.aoa_to_sheet([ADHOC_TEMPLATE_COLUMNS, ...sampleRows]);
   ws['!cols'] = [
     { wch: 8 }, { wch: 20 }, { wch: 48 }, { wch: 16 }, { wch: 24 },
-    { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 32 },
+    { wch: 24 }, { wch: 14 }, { wch: 14 }, { wch: 32 }, { wch: 14 },
   ];
 
   const instructions = window.XLSX.utils.aoa_to_sheet([
@@ -85,6 +87,7 @@ export function downloadAdhocTemplate(depts = []) {
     ['5', 'N/A = Excluded from compliance score.'],
     ['6', 'For Not Adequate rows: Severity and Target Date are required. If Responsible Person is blank, the department SPOC is assigned.'],
     ['7', 'Target Date format: DD/MM/YYYY or YYYY-MM-DD.'],
+    ['8', 'Repeat NC is optional for Not Adequate rows. Enter Yes or No. Blank means No.'],
     [],
     ['Valid Departments (from Department Master)'],
     ...depts.map(d => [d.code, d.name]),
@@ -133,11 +136,14 @@ export function parseAdhocWorkbook(fileData, { depts = [], defaultDeptCode = '' 
     const targetDate = externalAuditDate(cell(row, HEADER_ALIASES.targetDate));
     const remarks = String(cell(row, HEADER_ALIASES.remarks)).trim();
 
+    const repeat = norm(cell(row, HEADER_ALIASES.repeatNC));
+    const repeatNC = assessment === 'Not Adequate' && ['yes', 'y', 'true', '1'].includes(repeat);
     const errors = [];
     const warnings = [];
 
     if (!assessment) errors.push('Invalid Assessment (must be Adequate, Not Adequate, or N/A)');
     if (assessment === 'Not Adequate') {
+      if (!repeatNC && !['', 'no', 'n', 'false', '0'].includes(repeat)) errors.push('Repeat NC must be Yes or No');
       if (!matchedDept && !defaultDeptCode) errors.push(`Unknown department "${rawDept}"`);
       if (!targetDate) warnings.push('No Target Date specified (will default to 30 days)');
       if (!person) warnings.push(`No Responsible Person (will assign to ${dept.name} SPOC)`);
@@ -155,6 +161,7 @@ export function parseAdhocWorkbook(fileData, { depts = [], defaultDeptCode = '' 
       severity,
       targetDate,
       remarks,
+      repeatNC,
       errors,
       warnings,
       isValid: errors.length === 0,

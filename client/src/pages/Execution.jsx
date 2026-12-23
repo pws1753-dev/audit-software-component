@@ -1,4 +1,5 @@
 import { notifyAuditSubmitted } from '../utils/auditMail';
+import RepeatNC from '../components/RepeatNC';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import FindingTextarea from '../components/FindingTextarea';
@@ -188,13 +189,13 @@ export default function Execution() {
 
   const openFinding = (qId, text, ai, editing) => {
     const f = editing ? session.findings[qId] : null;
-    setFf({ sev: f?.severity || 'major', desc: f?.desc || '', cont: f?.cont || '', rc: f?.rc || '', files: f?.evidenceFiles || [] });
+    setFf({ repeatNC: !!f?.repeatNC, sev: f?.severity || 'major', desc: f?.desc || '', cont: f?.cont || '', rc: f?.rc || '', files: f?.evidenceFiles || [] });
     setFindingModal({ qId, text: text || qId, ai: ai || 'No similar past findings for this checkpoint.' });
   };
   const saveFinding = () => {
     if (!ff.desc.trim()) { showToast('Describe the finding'); return; }
     const qId = findingModal.qId;
-    setSession(s => ({ ...s, findings: { ...s.findings, [qId]: { severity: ff.sev, desc: ff.desc.trim(), cont: ff.cont.trim(), rc: ff.rc, evidenceFiles: ff.files || [], ts: new Date().toLocaleTimeString() } } }));
+    setSession(s => ({ ...s, findings: { ...s.findings, [qId]: { repeatNC: ff.repeatNC, severity: ff.sev, desc: ff.desc.trim(), cont: ff.cont.trim(), rc: ff.rc, evidenceFiles: ff.files || [], ts: new Date().toLocaleTimeString() } } }));
     setFindingModal(null);
     showToast('Finding logged. CAPA initiated.');
   };
@@ -238,6 +239,7 @@ export default function Execution() {
         desc: f.desc || '', sev: f.severity || 'major', rc: f.rc || '', clause: String(cp?.clause || '—'),
         questionId: qId, auditQuestion: String(cp?.text || ''),
         evidenceFiles: f.evidenceFiles || [],
+        auditDate: audit.auditDate || audit.date || audit.startDate, repeatNC: !!f.repeatNC,
         createdAt: submittedAt, submittedAt, auditSubmittedAt: submittedAt,
         due: new Date(Date.now() + (capaDue[f.severity] || 30) * 86400000).toISOString().split('T')[0],
         status: 'open', type: 'audit', auditId: audit.id, auditRef: audit.ref,
@@ -410,6 +412,11 @@ export default function Execution() {
                     <button className={`abtn ${ans === 'no' ? 'sn' : ''}`} onClick={() => doAns(q.id, 'no')}><Icon name="circle-x" /> No / Non-Compliant</button>
                     <button className={`abtn ${ans === 'na' ? 'sna' : ''}`} onClick={() => doAns(q.id, 'na')}>N/A</button>
                     <button className="abtn" style={{ borderStyle: 'dashed' }} onClick={() => doAns(q.id, 'skip')}><Icon name="skip-forward" /> Skip</button>
+                    {ans === 'no' && finding && (
+                      <RepeatNC checked={!!finding.repeatNC} onChange={repeatNC => setSession(s => ({
+                        ...s, findings: { ...s.findings, [q.id]: { ...s.findings[q.id], repeatNC } },
+                      }))} />
+                    )}
                   </div>
                   <input placeholder="Observation/evidence note (optional)..." style={{ marginTop: 6, fontSize: 11 }} value={note} onChange={e => setNote(q.id, e.target.value)} />
                   {finding && (
@@ -474,6 +481,7 @@ export default function Execution() {
                 </select>
               </div>
             </div>
+            <div className="mb-2"><RepeatNC checked={ff.repeatNC} onChange={repeatNC => setFf(p => ({ ...p, repeatNC }))} /></div>
             <div className="mb-2"><label className="form-label">Finding Description *</label>
               <FindingTextarea aria-label="Finding Description" value={ff.desc} onChange={e => setFf(p => ({ ...p, desc: e.target.value }))} placeholder="Describe what was observed..." />
               <div className="text-xs" style={{ color: 'var(--text3)' }}>The box grows as you type. Drag the bottom-right corner to resize it.</div>

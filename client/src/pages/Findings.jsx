@@ -1,15 +1,19 @@
+import RepeatNC from '../components/RepeatNC';
+import { withAuditDates, isRepeatNC, findingsSheetRows } from '../utils/findingInsights';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import FindingTextarea from '../components/FindingTextarea';
 import { Card, Badge, Pagination, ConfirmModal, Icon } from '../components/UI';
-import { SEV_BADGE, SEV_LABEL, STAT_BADGE, STAT_LABEL, showToast, today, uniqueFindingsByRef } from '../utils/helpers';
+import { SEV_BADGE, SEV_LABEL, STAT_BADGE, STAT_LABEL, showToast, today } from '../utils/helpers';
 import { managerDeptCodes, filterFindingsByDateRange, normalizeAuditSeverity, findingMatchesDeptCode, deptCodeInList } from '../utils/dashboardHelpers';
 
 const PAGE_SIZE = 15;
 
 export default function Findings({ dateFrom, dateTo }) {
-  const { getFindings, getDepts, getDeptOptions, getEmailMaster, getSystemSettings, writeSyncKey, currentUser, findingsDeptFilter, setFindingsDeptFilter, navigate, setCapaSelectedId, setPageAction } = useApp();
+  const { getFindings, getCompletedAudits, getDepts, getDeptOptions, getEmailMaster, getSystemSettings, writeSyncKey, currentUser, findingsDeptFilter, setFindingsDeptFilter, navigate, setCapaSelectedId, setPageAction } = useApp();
   const findings = getFindings();
+  const completed = getCompletedAudits();
+  const datedFindings = useMemo(() => withAuditDates(findings, completed), [findings, completed]);
   const depts = getDepts();
   const deptOptions = getDeptOptions();
   const role = currentUser?.role;
@@ -36,21 +40,21 @@ export default function Findings({ dateFrom, dateTo }) {
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
-    let list = filterFindingsByDateRange(findings, dateFrom, dateTo, ['due']);
+    let list = filterFindingsByDateRange(datedFindings, dateFrom, dateTo, ['due']);
     if (role === 'spoc') list = list.filter(f => findingMatchesDeptCode(depts, f, currentUser?.dept));
     else if (role === 'manager') list = list.filter(f => deptCodeInList(depts, f?.dept, codes) || deptCodeInList(depts, f?.deptName, codes));
     list = list.filter(f => {
       if (filterDept && !findingMatchesDeptCode(depts, f, filterDept)) return false;
       if (filterSev && normalizeAuditSeverity(f.sev || f.severity) !== filterSev) return false;
       if (filterStatus && f.status !== filterStatus) return false;
-      if (q && ![f.ref, f.deptName, f.desc, f.clause, SEV_LABEL[f.sev], STAT_LABEL[f.status]].join(' ').toLowerCase().includes(q)) return false;
+      if (q && ![f.auditDate, isRepeatNC(f) ? 'repeat nc' : '', f.ref, f.deptName, f.desc, f.clause, SEV_LABEL[f.sev], STAT_LABEL[f.status]].join(' ').toLowerCase().includes(q)) return false;
       return true;
     });
-    return list.slice().sort((a, b) => {
+    return list.sort((a, b) => {
       const va = String(a[sortField] || '').toLowerCase(), vb = String(b[sortField] || '').toLowerCase();
       return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
     });
-  }, [findings, depts, dateFrom, dateTo, role, currentUser, codes, filterDept, filterSev, filterStatus, search, sortField, sortAsc]);
+  }, [datedFindings, depts, dateFrom, dateTo, role, currentUser, codes, filterDept, filterSev, filterStatus, search, sortField, sortAsc]);
 
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -73,8 +77,9 @@ export default function Findings({ dateFrom, dateTo }) {
     if (!window.XLSX) { showToast('Excel loading...'); return; }
     const XLSX = window.XLSX;
     const wb = XLSX.utils.book_new();
-    const exportRows = uniqueFindingsByRef(filtered);
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exportRows.map(f => ({ ID: f.ref, Dept: f.deptName, Description: f.desc, Severity: SEV_LABEL[f.sev] || f.sev, Clause: f.clause, Due: f.due, Status: STAT_LABEL[f.status] || f.status }))), 'Findings');
+    const sheet = XLSX.utils.aoa_to_sheet(findingsSheetRows(filtered));
+    sheet['!cols'] = [14, 32, 24, 65, 14, 16, 14, 20, 14].map(wch => ({ wch }));
+    XLSX.utils.book_append_sheet(wb, sheet, 'Findings');
     XLSX.writeFile(wb, `OnePWS_Findings_${today()}.xlsx`);
     showToast('Exported');
   };
@@ -115,6 +120,7 @@ export default function Findings({ dateFrom, dateTo }) {
           <table>
             <thead>
               <tr>
+                <Sortable field="auditDate">Audit Date</Sortable>
                 <Sortable field="ref">ID</Sortable>
                 <Sortable field="deptName">Dept</Sortable>
                 <th>Description</th>
@@ -127,21 +133,22 @@ export default function Findings({ dateFrom, dateTo }) {
             </thead>
             <tbody>
               {paged.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: 'center', padding: 18, color: 'var(--text3)' }}>No findings match filters</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: 'center', padding: 18, color: 'var(--text3)' }}>No findings match filters</td></tr>
               ) : paged.map(f => (
                 <tr key={f.id}>
+                  <td className="whitespace-nowrap">{f.auditDate || '—'}</td>
                   <td className="font-bold">{f.ref}</td>
                   <td>{f.deptName}</td>
                   <td style={{ maxWidth: 200 }} className="truncate">{f.desc}</td>
                   <td><Badge type={SEV_BADGE[f.sev] || 'b-gray'}>{SEV_LABEL[f.sev] || f.sev}</Badge></td>
                   <td><Badge type="b-blue">{f.clause}</Badge></td>
                   <td style={{ color: f.status === 'delayed' ? 'var(--red)' : 'inherit', fontWeight: f.status === 'delayed' ? 800 : 400 }}>{f.due}</td>
-                  <td><Badge type={STAT_BADGE[f.status] || 'b-gray'}>{STAT_LABEL[f.status] || f.status}</Badge>{f.type === 'repeat' ? <> <Badge type="b-purple">Repeat</Badge></> : null}{f.externalAudit ? <> <span title={`External audit ${f.auditRef || ''}${f.responsibleOwner ? ' · Owner: ' + f.responsibleOwner : ''}`}><Badge type="b-blue">External</Badge></span></> : null}</td>
+                  <td><Badge type={STAT_BADGE[f.status] || 'b-gray'}>{STAT_LABEL[f.status] || f.status}</Badge>{isRepeatNC(f) ? <> <Badge type="b-purple">Repeat NC</Badge></> : null}{f.externalAudit ? <> <span title={`External audit ${f.auditRef || ''}${f.responsibleOwner ? ' · Owner: ' + f.responsibleOwner : ''}`}><Badge type="b-blue">External</Badge></span></> : null}</td>
                   <td>
                     {role === 'viewer' ? '-' : (
                       <div className="flex gap-1 flex-wrap">
                         <button className="btn btn-ghost btn-sm" onClick={() => openCapa(f)}>CAPA</button>
-                        {canEditRecord(f) && <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEditItem({ ...f })}><Icon name="pencil" /></button>}
+                        {canEditRecord(f) && <button className="btn btn-ghost btn-icon btn-sm" onClick={() => setEditItem(findings.find(item => item.id === f.id))}><Icon name="pencil" /></button>}
                         {canDeleteRecord(f) && <button className="btn btn-danger btn-icon btn-sm" onClick={() => setConfirmDelete(f.id)}><Icon name="trash-2" /></button>}
                       </div>
                     )}
@@ -175,6 +182,7 @@ export default function Findings({ dateFrom, dateTo }) {
               <div><label className="form-label">Clause</label><input value={editItem.clause || ''} onChange={e => setEditItem(p => ({ ...p, clause: e.target.value }))} /></div>
               <div><label className="form-label">Due Date</label><input type="date" value={editItem.due || ''} onChange={e => setEditItem(p => ({ ...p, due: e.target.value }))} /></div>
             </div>
+            <div className="mb-2"><RepeatNC checked={isRepeatNC(editItem)} onChange={repeatNC => setEditItem(p => ({ ...p, repeatNC }))} /></div>
             <div className="mb-2"><label className="form-label">Description</label><FindingTextarea aria-label="Finding Description" value={editItem.desc || ''} onChange={e => setEditItem(p => ({ ...p, desc: e.target.value }))} /><div className="text-xs" style={{ color: 'var(--text3)' }}>The box grows as you type. Drag the bottom-right corner to resize it.</div></div>
             <div className="flex gap-2"><button className="btn btn-ghost flex-1" onClick={() => setEditItem(null)}>Cancel</button><button className="btn btn-primary flex-1" onClick={saveEdit}>Save</button></div>
           </div>

@@ -1,7 +1,7 @@
-import { genId } from './helpers';
+import { genId } from './helpers.js';
 import {
   auditFindingCounts, scoreFromFindingCounts, deptRecordForValue, deptValuesMatch,
-} from './dashboardHelpers';
+} from './dashboardHelpers.js';
 
 // Columns in the exported template. The first block is required by the import;
 // the second block is optional and has safe fallbacks (see buildExternalAuditImport).

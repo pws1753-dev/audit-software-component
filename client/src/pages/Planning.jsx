@@ -1,3 +1,4 @@
+import RepeatNC from '../components/RepeatNC';
 import React, { useState, useMemo, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { notifyAuditSubmitted } from '../utils/auditMail';
@@ -204,9 +205,9 @@ export default function Planning() {
     setAdhocUploading(false);
   };
 
-  const deleteAdhocRow = (index) => {
+  const deleteAdhocRow = (rowNo) => {
     if (!adhocPreview) return;
-    const nextRows = adhocPreview.rows.filter((_, i) => i !== index);
+    const nextRows = adhocPreview.rows.filter(row => row.rowNo !== rowNo);
     const adequateCount = nextRows.filter(r => r.assessment === 'Adequate').length;
     const notAdequateCount = nextRows.filter(r => r.assessment === 'Not Adequate').length;
     const naCount = nextRows.filter(r => r.assessment === 'N/A').length;
@@ -272,6 +273,7 @@ export default function Planning() {
           auditRef,
           auditTitle: adhocTitle,
           auditDate: adhocStartDate,
+          repeatNC: r.repeatNC,
           responsibleOwner: findingOwner,
           ownerEmail: '',
           remarks: r.remarks || '',
@@ -319,6 +321,7 @@ export default function Planning() {
           question: r.observation,
           category: r.category,
           assessment: r.assessment,
+          repeatNC: r.repeatNC,
           deptCode: r.deptCode,
           deptName: r.deptName,
         })),
@@ -699,6 +702,7 @@ export default function Planning() {
                       <th>Category</th>
                       <th>Observation / Checkpoint</th>
                       <th>Assessment</th>
+                      <th>Repeat NC</th>
                       <th>Responsible Dept</th>
                       <th>Responsible Person</th>
                       <th>Severity</th>
@@ -709,7 +713,7 @@ export default function Planning() {
                   </thead>
                   <tbody>
                     {filteredAdhocRows.map((r, i) => (
-                      <tr key={i}>
+                      <tr key={r.rowNo}>
                         <td className="font-bold">{r.srNo || i + 1}</td>
                         <td><Badge type="b-blue">{r.category}</Badge></td>
                         <td style={{ maxWidth: 260 }}>{r.observation}</td>
@@ -717,6 +721,14 @@ export default function Planning() {
                           <Badge type={r.assessment === 'Adequate' ? 'b-green' : r.assessment === 'Not Adequate' ? 'b-red' : 'b-gray'}>
                             {r.assessment}
                           </Badge>
+                        </td>
+                        <td>
+                          {r.assessment === 'Not Adequate' ? (
+                            <RepeatNC checked={r.repeatNC} disabled={isSubmittingAdhoc || !r.isValid}
+                              onChange={repeatNC => setAdhocPreview(prev => ({
+                                ...prev, rows: prev.rows.map(row => row.rowNo === r.rowNo ? { ...row, repeatNC } : row),
+                              }))} />
+                          ) : '—'}
                         </td>
                         <td>{r.deptName}</td>
                         <td>{r.responsiblePerson || '—'}</td>
@@ -746,7 +758,7 @@ export default function Planning() {
                             type="button"
                             className="btn btn-ghost btn-icon btn-sm"
                             title="Remove observation"
-                            onClick={() => deleteAdhocRow(i)}
+                            onClick={() => deleteAdhocRow(r.rowNo)}
                           >
                             <Icon name="trash-2" className="w-3.5 h-3.5 text-[var(--red)]" />
                           </button>
